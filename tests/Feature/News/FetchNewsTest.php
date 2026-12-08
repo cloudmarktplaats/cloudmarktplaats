@@ -8,6 +8,9 @@ use Illuminate\Support\Facades\Http;
 
 function rssBody(string $guid, string $title): string
 {
+    // Relative to now: a fixed date ages past the 60-day prune and the item vanishes.
+    $pubDate = now()->subDay()->toRfc2822String();
+
     return <<<XML
     <?xml version="1.0" encoding="UTF-8"?>
     <rss version="2.0"><channel>
@@ -16,7 +19,7 @@ function rssBody(string $guid, string $title): string
         <link>https://example.test/$guid</link>
         <guid>$guid</guid>
         <description>Body</description>
-        <pubDate>Mon, 22 Sep 2026 08:00:00 +0200</pubDate>
+        <pubDate>$pubDate</pubDate>
       </item>
     </channel></rss>
     XML;

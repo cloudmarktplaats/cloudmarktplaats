@@ -51,7 +51,8 @@ class SendPlatformUpdate extends Command
             return self::FAILURE;
         }
 
-        $bestand = (string) $this->argument('bestand');
+        $argument = $this->argument('bestand');
+        $bestand = is_string($argument) ? $argument : '';
         if (! Storage::disk('local')->exists($bestand)) {
             // Het hele pad, niet alleen de naam die je zelf typte. De local-disk
             // is storage/app/private en dat is nergens aan af te lezen.

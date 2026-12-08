@@ -29,7 +29,8 @@ class ResetTwoFactor extends Command
 
     public function handle(): int
     {
-        $email = Str::lower(trim((string) $this->argument('email')));
+        $argument = $this->argument('email');
+        $email = Str::lower(trim(is_string($argument) ? $argument : ''));
 
         $user = User::query()->whereRaw('lower(email) = ?', [$email])->first();
 
