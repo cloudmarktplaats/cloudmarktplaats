@@ -22,7 +22,7 @@ misleidend; kijk er niet naar om te bepalen wat er draait.
 
 ```bash
 tar czf - <gewijzigde bestanden> public/build \
-| ssh root@192.168.178.88 "pct exec 214 -- bash -lc 'cd /opt/cloudmarktplaats \
+| ssh node1 "pct exec 214 -- bash -lc 'cd /opt/cloudmarktplaats \
   && tar xzf - && chown -R 1000:1000 <paden> \
   && docker compose -f docker-compose.prod.yml exec -T -u www-data php-fpm php artisan migrate --force \
   && docker compose -f docker-compose.prod.yml exec -T -u www-data php-fpm php artisan config:cache \
@@ -83,6 +83,25 @@ JS-bundels en twee manifest-kopieën (`manifest.json.voor-2026-09-01`,
 Sinds de 13.31 → 13.32-upgrade van 22-09 staan er ook `composer.json.voor-1332`,
 `composer.lock.voor-1332` en `vendor.voor-1332` (94 MB) op prod. Weg als 13.32
 zonder klachten draait.
+
+**CT 214 draait sinds eind november op node1 (NovoServe), niet meer op de R220.**
+`ssh node1` en dan `pct exec 214`; het oude `root@192.168.178.88` bestaat niet meer.
+
+**08-12-2026: composer audit van 54 naar 0.** Alleen de kwetsbare pakketten met
+`composer update <pakketten> --with-dependencies` (Laravel 13.32 → 13.45,
+Filament 3.3.61, Livewire 3.8.14, Symfony 7.4.2x); een kale `composer update`
+had ook guzzle 7 → 8 meegenomen, en dat hoort bij een eigen ronde. Twee lessen:
+in 13.45 is `argument()` getypeerd als array|bool|string|null, dus `(string)`
+casten faalt in PHPStan (gebruik `is_string`); en **Filament-assets publiceren
+zich niet vanzelf**: `filament:upgrade` in de post-autoload-dump faalt lokaal op
+rechten en op productie draait composer met `--no-scripts`. Na een
+Filament-update dus `php artisan filament:assets` als uid 1000 en
+`public/js/filament` + `public/css/filament` meesturen. Rollbackpunt:
+`*.voor-1345`. De oudere (`voor-13.31`, `voor-laravel13`, `voor-1332`) mogen weg.
+
+**Tests met een vaste datum zijn tijdbommen.** `FetchNewsTest` had pubDate
+22-09-2026 en viel op 21-11 om, zodra die ouder werd dan de 60-dagen-prune.
+Gebruik `now()->sub...()` in fixtures die door datumlogica gaan.
 
 Kwaliteitspoorten vóór elke deploy, alle drie groen:
 
@@ -204,6 +223,11 @@ X-Content-Type-Options komen uit de **Caddy op de VPS**, niet uit deze repo, en
 daarom ontbreken ze lokaal. `docker/nginx/default.conf` vult aan met
 X-Frame-Options, Permissions-Policy en CSP. Zet er nooit 1 bij die Caddy ook
 stuurt: dubbele headers geven bij CSP de doorsnede van beide en breken dan stil.
+
+**`www.` moet een 301 naar de apex blijven (Caddy op de VPS, sinds 10-11).**
+Foto-URL's zijn absoluut op `APP_URL` (apex), en `img-src 'self'` blokkeert ze
+op een pagina onder `www.`: alleen kapotte-afbeelding-icoontjes. Bart Juffermans
+liep daar tegenaan toen www de site nog zelf serveerde.
 
 **De CSP is geen XSS-verdediging en doet niet alsof.** `unsafe-inline` en
 `unsafe-eval` staan erin omdat Livewire een inline configuratieblok neerzet en
@@ -421,7 +445,7 @@ Er zitten bewust geen trackers op, dus er is **geen funnel-data**. Elke vraag ov
 gedrag beantwoord je met SQL op productie, niet met een dashboard:
 
 ```bash
-ssh root@192.168.178.88 'pct exec 214 -- bash -lc "cd /opt/cloudmarktplaats \
+ssh node1 'pct exec 214 -- bash -lc "cd /opt/cloudmarktplaats \
   && docker compose -f docker-compose.prod.yml exec -T postgres psql -U app -d cloudmarktplaats -f /dev/stdin"' < query.sql
 ```
 
