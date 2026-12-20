@@ -9,6 +9,7 @@ use App\Models\ListingPhoto;
 use App\Models\MailSubscription;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\Gamification\DealService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -134,13 +135,23 @@ class IntegrityReport
         // nergens en kon er niets mee. Een signaal dat een handeling
         // voorschrijft moet de handeling noemen die het juiste scherm ook
         // echt aanbiedt.
+        //
+        // **Alleen de eerste 30 dagen na het verlopen.** Op 08-12-2026 stonden
+        // hier 14 verkopen, twee tot drie maanden oud, 11 daarvan door één
+        // verkoper op één dag gemeld. Die gaat geen koper meer bevestigen,
+        // maar het signaal ging elke dag af, voor altijd. Een nieuwe token
+        // aanmaken lost niets op: het adres van de koper kennen we niet, alleen
+        // de verkoper kan de link doorsturen. Na het venster blijft de rij
+        // gewoon onbevestigd in de database staan; het rapport zwijgt erover.
+        $venster = $now->copy()->subDays(DealService::CLAIM_DAYS);
         $vervallen = Transaction::query()
             ->where('status', 'pending')
             ->whereNull('buyer_user_id')
-            ->where(function ($query) use ($now, $quiet) {
-                $query->where('claim_expires_at', '<=', $now)
+            ->where(function ($query) use ($now, $quiet, $venster) {
+                $query->whereBetween('claim_expires_at', [$venster, $now])
                     ->orWhere(function ($query) use ($quiet) {
-                        $query->whereNull('claim_expires_at')->where('created_at', '<=', $quiet);
+                        $query->whereNull('claim_expires_at')
+                            ->whereBetween('created_at', [$quiet->copy()->subDays(DealService::CLAIM_DAYS), $quiet]);
                     });
             })
             ->count();

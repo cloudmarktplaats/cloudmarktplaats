@@ -51,6 +51,28 @@ it('signals a reported sale whose claim link has expired unused', function () {
     expect(collect($signalen)->contains(fn ($signaal) => str_contains($signaal, 'claim')))->toBeTrue();
 });
 
+/*
+ * 08-12-2026: 14 verkopen met een link die al één tot drie maanden verlopen
+ * was gaven elke dag hetzelfde signaal. Na 30 dagen kan niemand er nog iets
+ * mee, dus het rapport zwijgt erover.
+ */
+it('stops signalling once the claim link has been expired for more than 30 days', function () {
+    Transaction::factory()->unclaimed()->create([
+        'created_at' => now()->subDays(61),
+        'claim_expires_at' => now()->subDays(31),
+    ]);
+    Transaction::factory()->create([
+        'status' => 'pending',
+        'claim_token' => null,
+        'claim_expires_at' => null,
+        'created_at' => now()->subDays(40),
+    ]);
+
+    $signalen = app(IntegrityReport::class)->build(now())['signalen'];
+
+    expect(collect($signalen)->contains(fn ($signaal) => str_contains($signaal, 'claim')))->toBeFalse();
+});
+
 it('still signals a legacy pending sale without a claim link that has gone quiet', function () {
     Transaction::factory()->create([
         'status' => 'pending',
